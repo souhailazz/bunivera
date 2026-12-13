@@ -1,0 +1,252 @@
+name: bunivera
+
+services:
+  # ==========================================
+  # BUNIVERA DOCUMENT INTAKE SERVICES
+  # ==========================================
+
+  document-queue:
+    image: redis:7-alpine
+    container_name: document-queue
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  document-api:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    container_name: document-api
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://document-queue:6379/0
+      DOSSIER_BACKEND_STORAGE: /data/backend_data
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash-lite}
+      CUSTOMER_MODE: ${CUSTOMER_MODE:-false}
+      CUSTOMER_IDENTITY_MARKERS: ${CUSTOMER_IDENTITY_MARKERS:-}
+    volumes:
+      - document_data:/data/backend_data
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      document-queue:
+        condition: service_healthy
+
+  document-worker:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    container_name: document-worker
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://document-queue:6379/0
+      DOSSIER_BACKEND_STORAGE: /data/backend_data
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash-lite}
+      CUSTOMER_MODE: ${CUSTOMER_MODE:-false}
+      CUSTOMER_IDENTITY_MARKERS: ${CUSTOMER_IDENTITY_MARKERS:-}
+    volumes:
+      - document_data:/data/backend_data
+    depends_on:
+      document-queue:
+        condition: service_healthy
+      document-api:
+        condition: service_started
+    command: ["python", "-m", "arq", "backend.app.worker.WorkerSettings"]
+
+  bunivera-web:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+      args:
+        BACKEND_URL: http://document-api:8000
+    container_name: bunivera-web
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://document-api:8000
+      CUSTOMER_MODE: ${CUSTOMER_MODE:-false}
+      CUSTOMER_IDENTITY_MARKERS: ${CUSTOMER_IDENTITY_MARKERS:-}
+      PORT: 8501
+      HOSTNAME: 0.0.0.0
+      NEXT_TELEMETRY_DISABLED: 1
+    ports:
+      - "127.0.0.1:38501:8501"
+    depends_on:
+      document-api:
+        condition: service_started
+
+  document-workbench:
+    build:
+      context: .
+      dockerfile: docker/streamlit.Dockerfile
+    container_name: document-workbench
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://document-api:8000
+    ports:
+      - "127.0.0.1:38503:8501"
+    depends_on:
+      document-api:
+        condition: service_started
+
+  # ==========================================
+  # BUNIVERA ESTIMATION AND KNOWLEDGE SERVICES
+  # ==========================================
+
+  estimation-db:
+    image: postgres:16-alpine
+    container_name: estimation-postgres
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 1.0
+    environment:
+      POSTGRES_DB: ${BUNIVERA_POSTGRES_DB:?Set BUNIVERA_POSTGRES_DB in .env}
+      POSTGRES_USER: ${BUNIVERA_POSTGRES_USER:?Set BUNIVERA_POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${BUNIVERA_POSTGRES_PASSWORD:?Set BUNIVERA_POSTGRES_PASSWORD in .env}
+    volumes:
+      - estimation_database:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${BUNIVERA_POSTGRES_USER:?} -d ${BUNIVERA_POSTGRES_DB:?}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  estimation-cache:
+    image: redis:7-alpine
+    container_name: estimation-cache
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  estimation-api:
+    build:
+      context: ./estimation_engine
+      dockerfile: docker/backend.Dockerfile
+    container_name: estimation-api
+    restart: unless-stopped
+    mem_limit: 2g
+    cpus: 1.0
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      REDIS_URL: redis://estimation-cache:6379/0
+      DOSSIER_BACKEND_STORAGE: /data/backend_data
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: gemini-2.5-flash
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: llama-3.1-8b-instant
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      CUSTOMER_MODE: ${CUSTOMER_MODE:-false}
+      CUSTOMER_IDENTITY_MARKERS: ${CUSTOMER_IDENTITY_MARKERS:-}
+      CUSTOMER_UI_ORIGINS: ${CUSTOMER_UI_ORIGINS:-http://127.0.0.1:38501,http://localhost:38501,http://127.0.0.1:38502,http://localhost:38502}
+      CUSTOMER_CONNECTOR_ENCRYPTION_KEY: ${CUSTOMER_CONNECTOR_ENCRYPTION_KEY:-}
+      OCRIA_ENABLED: ${OCRIA_ENABLED:-false}
+      OCR_PAGE_ROUTER_ENABLED: ${OCR_PAGE_ROUTER_ENABLED:-false}
+    volumes:
+      - estimation_data:/data/backend_data
+    ports:
+      - "127.0.0.1:8001:8000"
+    depends_on:
+      estimation-db:
+        condition: service_healthy
+      estimation-cache:
+        condition: service_healthy
+
+  estimation-worker:
+    build:
+      context: ./estimation_engine
+      dockerfile: docker/worker.Dockerfile
+    container_name: estimation-worker
+    restart: unless-stopped
+    mem_limit: 6g
+    cpus: 2.0
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      REDIS_URL: redis://estimation-cache:6379/0
+      DOSSIER_BACKEND_STORAGE: /data/backend_data
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: gemini-2.5-flash
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: llama-3.1-8b-instant
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      CUSTOMER_MODE: ${CUSTOMER_MODE:-false}
+      CUSTOMER_CONNECTOR_ENCRYPTION_KEY: ${CUSTOMER_CONNECTOR_ENCRYPTION_KEY:-}
+      OCRIA_ENABLED: ${OCRIA_ENABLED:-false}
+      OCR_PAGE_ROUTER_ENABLED: ${OCR_PAGE_ROUTER_ENABLED:-false}
+      OCR_ENABLED: "true"
+      OCR_ENGINE: surya
+      OCR_DEVICE: cuda
+      OCR_PDF_DPI: 144
+      OCR_DETECTION_BATCH_SIZE: 2
+      OCR_RECOGNITION_BATCH_SIZE: 16
+      LAYOUTLMV3_ENABLED: "true"
+      LAYOUTLMV3_MODEL: microsoft/layoutlmv3-base
+      LAYOUTLMV3_DEVICE: cuda
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      HF_HOME: /data/model_cache/huggingface
+      TORCH_HOME: /data/model_cache/torch
+      XDG_CACHE_HOME: /data/model_cache
+    volumes:
+      - estimation_data:/data/backend_data
+      - model_cache:/data/model_cache
+    depends_on:
+      estimation-db:
+        condition: service_healthy
+      estimation-cache:
+        condition: service_healthy
+      estimation-api:
+        condition: service_started
+    command: ["python", "-m", "arq", "app.worker.WorkerSettings"]
+
+  knowledge-workspace:
+    build:
+      context: ./estimation_engine
+      dockerfile: docker/backend.Dockerfile
+    container_name: knowledge-workspace
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    working_dir: /app/frontend
+    command: ["python", "serve_frontend.py", "--bind", "0.0.0.0", "--port", "8502", "--directory", "/app/frontend"]
+    environment:
+      CUSTOMER_MODE: ${CUSTOMER_MODE:-false}
+    volumes:
+      - ./estimation_engine/frontend:/app/frontend:ro
+    ports:
+      - "127.0.0.1:38502:8502"
+    depends_on:
+      - estimation-api
+
+volumes:
+  document_data:
+    name: bunivera_document_data
+  estimation_data:
+    name: bunivera_estimation_data
+  estimation_database:
+    name: bunivera_estimation_database
+  model_cache:
+    name: bunivera_model_cache

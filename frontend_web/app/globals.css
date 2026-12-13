@@ -1,0 +1,98 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 214 24% 97%;
+    --foreground: 220 22% 16%;
+    --card: 0 0% 100%;
+    --card-foreground: 220 22% 16%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 22% 16%;
+    --primary: 211 48% 25%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 28% 94%;
+    --secondary-foreground: 220 22% 16%;
+    --muted: 211 24% 91%;
+    --muted-foreground: 218 12% 40%;
+    --accent: 160 35% 36%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 215 18% 86%;
+    --input: 215 18% 86%;
+    --ring: 211 48% 25%;
+    --radius: 0.5rem;
+    --shell: 214 24% 97%;
+    --panel: 0 0% 100%;
+    --panel-alt: 210 28% 94%;
+    --glow: 211 48% 25%;
+    --success: 156 45% 38%;
+    --warning: 36 88% 47%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    color-scheme: light;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply min-h-screen bg-background text-foreground;
+    background-image: none;
+  }
+
+  ::selection {
+    background: rgba(43, 58, 78, 0.16);
+    color: hsl(var(--foreground));
+  }
+}
+
+@layer components {
+  .shell-card {
+    @apply border border-border bg-card shadow-[0_10px_28px_rgba(15,23,42,0.07)];
+  }
+
+  .hero-sheen {
+    background: hsl(var(--card));
+  }
+
+  .premium-grid {
+    background-image:
+      linear-gradient(rgba(86, 96, 112, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(86, 96, 112, 0.06) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: linear-gradient(180deg, rgba(255, 255, 255, 0.6), transparent 100%);
+  }
+
+  .prose-panel {
+    @apply max-w-none space-y-4;
+  }
+
+  .prose-panel h1,
+  .prose-panel h2,
+  .prose-panel h3 {
+    @apply mt-0 font-display tracking-normal text-foreground;
+  }
+
+  .prose-panel p,
+  .prose-panel li,
+  .prose-panel strong,
+  .prose-panel code {
+    @apply text-sm leading-7 text-foreground;
+  }
+
+  .prose-panel ul {
+    @apply my-0;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}

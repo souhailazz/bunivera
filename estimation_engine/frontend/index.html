@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bunivera — Contrôle des devis et fournisseurs</title>
+    <link rel="stylesheet" href="./styles.css?v=9" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="kicker">Bunivera</p>
+          <h1>Contrôle des devis et fournisseurs</h1>
+        </div>
+        <div class="status-cluster">
+          <div class="api-pill">
+            <span id="apiDot" class="dot"></span>
+            <span id="apiStatus">Vérification API</span>
+          </div>
+          <button id="refreshAll" class="soft compact" type="button">Actualiser</button>
+        </div>
+      </header>
+
+      <section class="controls-panel panel">
+        <div class="filter-group api-base-control">
+          <label for="apiBaseInput">API</label>
+          <input id="apiBaseInput" class="search-box" type="url" value="http://127.0.0.1:8001" />
+          <button id="saveApiBase" class="soft compact" type="button">Enregistrer</button>
+        </div>
+        <div class="filter-actions">
+          <a class="soft link-button" href="#uploadForm">Importer</a>
+          <a class="soft link-button" href="#ratebookList">Ratebook</a>
+          <a class="soft link-button" href="#fullDbList">Base complète</a>
+          <a class="soft link-button" href="#fournisseursList">Fournisseurs</a>
+        </div>
+      </section>
+
+      <section class="filters panel">
+        <div class="filter-group">
+          <label for="projectFilter">Projet</label>
+          <select id="projectFilter">
+            <option value="">Tous les projets</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="anomalyFilter">Alertes</label>
+          <select id="anomalyFilter">
+            <option value="">Toutes</option>
+            <option value="anomaly">Anomalies prix</option>
+            <option value="math">Erreurs de calcul</option>
+            <option value="needs_review">À vérifier</option>
+          </select>
+        </div>
+      </section>
+
+      <section id="projectSummary" class="panel project-summary" style="display:none;">
+        <div class="panel-title">
+          <h2 id="projName">Dossier</h2>
+          <span id="projStatus" class="badge">Actif</span>
+        </div>
+        <div class="summary-grid">
+          <article><span>Total estimé</span><strong id="projTotal">-</strong></article>
+          <article><span>Fournisseurs</span><strong id="projSuppliers">-</strong></article>
+          <article><span>Erreurs calcul</span><strong id="projMathErrors">-</strong></article>
+          <article><span>Anomalies</span><strong id="projAnomalies">-</strong></article>
+        </div>
+      </section>
+
+      <section id="estimatePanel" class="panel estimate-panel" style="display:none;">
+        <div class="panel-title">
+          <div>
+            <h2>Estimation préliminaire automatique</h2>
+            <p>Prix issus uniquement du catalogue fournisseur réellement présent dans la base.</p>
+          </div>
+          <div class="panel-actions">
+            <a id="exportEstimate" class="soft compact" href="#" target="_blank" rel="noreferrer" hidden>Exporter Excel</a>
+            <button id="generateEstimate" class="primary compact" type="button">Générer l'estimation</button>
+          </div>
+        </div>
+        <div class="estimate-config">
+          <label>Devise<input id="estimateCurrency" type="text" maxlength="3" placeholder="MAD" /></label>
+          <label>Main-d'œuvre %<input id="estimateLabor" type="number" min="0" max="100" step="0.1" value="0" /></label>
+          <label>Transport %<input id="estimateTransport" type="number" min="0" max="100" step="0.1" value="0" /></label>
+          <label>Frais généraux %<input id="estimateOverhead" type="number" min="0" max="100" step="0.1" value="0" /></label>
+          <label>Marge %<input id="estimateMargin" type="number" min="0" max="99.9" step="0.1" value="0" /></label>
+        </div>
+        <div id="estimateStatus" class="notice">Sélectionnez un projet pour générer une estimation.</div>
+        <div id="estimateSummary" class="summary-grid estimate-summary"></div>
+        <div id="estimateWarnings" class="estimate-warnings"></div>
+        <div id="pricingGap" class="pricing-gap"></div>
+        <div id="requirementReview" class="requirement-review"></div>
+        <div id="estimateLines" class="table-wrap estimate-lines"></div>
+      </section>
+
+      <section class="panel ratebook-panel">
+        <div class="panel-title">
+          <div>
+            <h2>Sources de prix à valider</h2>
+            <p>Les devis importés restent exclus du matching automatique jusqu'à une approbation explicite.</p>
+          </div>
+        </div>
+        <div id="ratebookList" class="stack">
+          <div class="empty">Chargement des sources de prix...</div>
+        </div>
+      </section>
+
+      <section class="stats">
+        <article>
+          <span>Fichiers</span>
+          <strong id="statDevis">-</strong>
+        </article>
+        <article>
+          <span>Documents</span>
+          <strong id="statImports">-</strong>
+        </article>
+        <article>
+          <span>Lignes</span>
+          <strong id="statSucceeded">-</strong>
+        </article>
+        <article>
+          <span>Erreurs</span>
+          <strong id="statFailed">-</strong>
+        </article>
+      </section>
+
+      <section class="panel quality-panel">
+        <div class="panel-title">
+          <div>
+            <h2>Qualité des données</h2>
+            <p>Spécifications valides, rejetées et à revoir.</p>
+          </div>
+          <button id="refreshQuality" class="soft compact" type="button">Actualiser</button>
+        </div>
+        <div id="qualitySummary" class="quality-grid">
+          <div class="empty">Chargement de la qualité...</div>
+        </div>
+        <details id="qualityAuditPanel" class="audit-panel">
+          <summary>Audit des spécifications</summary>
+          <div id="qualityAudit" class="audit-content">Sélectionnez un document ou un badge d'audit.</div>
+        </details>
+      </section>
+
+      <section class="workbench">
+        <article class="panel upload-card">
+          <div class="panel-title">
+            <h2>Importer des fichiers</h2>
+          </div>
+
+          <form id="uploadForm">
+            <label id="dropZone" class="drop-zone" for="fileInput">
+              <input id="fileInput" type="file" multiple accept=".pdf,.xls,.xlsx,.xlsm" />
+              <span class="drop-icon">+</span>
+              <strong>PDF ou Excel</strong>
+              <small>Glisser-déposer ou sélectionner</small>
+            </label>
+
+            <div id="selectedFiles" class="selected-files">Aucun fichier sélectionné</div>
+
+            <div class="filter-group upload-project-group">
+              <label for="uploadProject">Dossier cible</label>
+              <select id="uploadProject">
+                <option value="">Nouveau dossier (détecté du fichier)</option>
+              </select>
+              <small>Choisissez un dossier existant pour regrouper RC, CPS, CCTP, DPGF et BPU.</small>
+            </div>
+
+            <div class="upload-pricing-config">
+              <label class="upload-source-url">Source URL (facultatif)
+                <input id="uploadSourceUrl" type="url" placeholder="https://..." autocomplete="off" />
+              </label>
+              <label>Source de prix
+                <select id="uploadPricingScope">
+                  <option value="historical_quote_ratebook">Devis historique</option>
+                  <option value="construction_work_ratebook">Ratebook travaux</option>
+                </select>
+              </label>
+              <label>Nature
+                <select id="uploadPricingKind">
+                  <option value="historical_estimate">Estimation historique</option>
+                </select>
+              </label>
+              <small>Ces informations classent la source; une approbation HT explicite reste obligatoire avant tout matching automatique.</small>
+            </div>
+
+            <button id="uploadButton" class="primary" type="submit">Lancer l'extraction</button>
+          </form>
+
+          <div id="uploadLog" class="notice">Prêt.</div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-title">
+            <h2>Imports récents</h2>
+          </div>
+          <div id="importsList" class="stack"></div>
+        </article>
+      </section>
+
+      <section class="data-grid">
+        <article class="panel">
+          <div class="panel-title">
+            <h2>Documents</h2>
+          </div>
+          <div id="devisList" class="stack"></div>
+        </article>
+
+        <article class="panel lines-panel">
+          <div class="panel-title">
+            <div>
+              <h2 id="linesTitle">Lignes</h2>
+              <p id="linesSubtitle">Sélectionnez un document.</p>
+            </div>
+          </div>
+          <div id="linesList" class="empty">Aucun document sélectionné.</div>
+        </article>
+      </section>
+
+      <section class="panel full-db-panel">
+        <div class="panel-title">
+          <div>
+            <h2>Base complète</h2>
+            <p>Prix, fournisseurs, références et spécifications.</p>
+          </div>
+          <input id="dbSearch" class="search-box" type="search" placeholder="Rechercher dans la base..." />
+        </div>
+        <div id="fullDbList" class="table-wrap full-db-table">
+          <div class="empty">Chargement de la base...</div>
+        </div>
+      </section>
+
+      <section class="panel fournisseurs-panel">
+        <div class="panel-title">
+          <div>
+            <h2>Fournisseurs</h2>
+            <p>Fournisseurs extraits et catalogue associé.</p>
+          </div>
+          <input id="fournisseurSearch" class="search-box" type="search" placeholder="Rechercher fournisseur..." />
+        </div>
+        <div id="fournisseursList" class="table-wrap">
+          <div class="empty">Chargement des fournisseurs...</div>
+        </div>
+      </section>
+
+      <section class="panel insights-panel">
+        <div class="panel-title">
+          <h2>Indicateurs marché</h2>
+        </div>
+        <div class="insights-grid">
+          <div id="priceTrends" class="insight-card">
+            <h3>Alertes inflation</h3>
+            <div class="empty">Analyse des tendances...</div>
+          </div>
+          <div id="topDeals" class="insight-card">
+            <h3>Meilleures offres</h3>
+            <div class="empty">Calcul des benchmarks...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Modal: Technical Comparison -->
+      <div id="compareModal" class="modal">
+        <div class="modal-content">
+          <header class="modal-header">
+            <h2>Comparaison technique</h2>
+            <button id="closeModal" class="close-btn" type="button" aria-label="Fermer">×</button>
+          </header>
+          <div id="compareContent" class="table-wrap"></div>
+        </div>
+      </div>
+
+      <!-- Modal: Fournisseur Profile -->
+      <div id="fournisseurModal" class="modal">
+        <div class="modal-content modal-wide">
+          <header class="modal-header">
+            <div>
+              <h2 id="fprofileName">Fournisseur</h2>
+              <p id="fprofileRef" style="margin:0;color:var(--text-muted,#888);font-size:.85rem"></p>
+            </div>
+            <button id="closeFournisseurModal" class="close-btn" type="button" aria-label="Fermer">×</button>
+          </header>
+          <div class="fprofile-body">
+            <!-- Left sidebar: identity + commerciaux -->
+            <aside class="fprofile-sidebar" id="fprofileSidebar"></aside>
+            <!-- Right: products table -->
+            <div class="fprofile-products">
+              <div class="fprofile-products-header">
+                <h3>Catalogue produits (<span id="fproductCount">0</span>)</h3>
+                <input id="fproductSearch" class="search-box" type="search" placeholder="Filtrer produits..." />
+              </div>
+              <div id="fproductList" class="table-wrap"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script src="./app.js?v=9"></script>
+  </body>
+</html>

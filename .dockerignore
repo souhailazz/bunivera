@@ -1,0 +1,12 @@
+.git/
+.trunk/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+backend_data/
+outputs/
+BACKUP_STABLE_VERSION/
+ALYSSE/
+SOHAUS/
+tmp*/

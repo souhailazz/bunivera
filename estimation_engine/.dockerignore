@@ -1,0 +1,9 @@
+backend_data/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+
+frontend/node_modules/
+frontend/.next/
+
+.git/

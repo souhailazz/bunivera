@@ -1,0 +1,6 @@
+-r requirements.txt
+requests>=2.32.0
+transformers==4.56.1
+surya-ocr==0.17.1
+pymupdf>=1.27.2
+pillow>=10.4.0
